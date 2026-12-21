@@ -1,49 +1,69 @@
-# PDF 分区图修复工具
+# PDF 图文修复工具
 
-当科研图在 PDF 阅读器中显示正常，但用 Illustrator 打开后多个分区变成同一种颜色时，可以先用这个工具生成 RGB 副本，再打开副本编辑。
+为需要在 Adobe Illustrator 中继续编辑的科研图制作副本。图稿在本机处理，原件保留。
 
-工具在本机读取 PDF 中的调色板，将符合条件的索引色像素展开成每通道 8 位的 RGB，保留图像尺寸、透明软蒙版和页面绘制指令。文字和矢量图形不会被整页栅格化。文件无需上传。
+[下载 macOS 应用压缩包](macos/PDF-Illustrator-RGB-Fix.zip) · [文字恢复源码](text_repair.py) · [图片修复源码](repair.py)
 
-**请使用在阅读器里颜色正常的原始 PDF。** 如果错误的分区已经被保存进图像，工具无法根据错误颜色推断原始分区。
+| 遇到的情况 | 选择 | 输入 | 输出 |
+| --- | --- | --- | --- |
+| 阅读器的颜色正常，Illustrator 里多个分区变为同色 | 图片变色 | 原始 PDF，可多选 | 同目录的 `*_AI_RGB.pdf` |
+| 字母被选中后出现路径锚点，文字工具无法插入光标 | 文字转曲 | 单页 PDF 或兼容 PDF 的单画板 AI | 独立目录里的 AI、PDF 和核对报告 |
 
-## macOS 应用
+**若两种问题同时出现，先修复图片，再用 RGB 副本恢复文字。** 如果图片已经以错误颜色保存，请从颜色正常的版本开始。已锁定的实时文字请先解锁。扫描件、照片里的文字需另做 OCR。
 
-[下载应用压缩包](macos/PDF-Illustrator-RGB-Fix.zip) · [查看启动脚本](macos/launcher.applescript)
+## macOS 快速上手
 
-1. 在 GitHub 文件页点击 **Download raw file**，下载并解压 ZIP。
-2. 双击「PDF 分区图修复」，选择一个或多个 PDF。也可以把文件拖到应用图标上。
-3. 在原目录找到带 `_AI_RGB.pdf` 后缀的副本，用 Illustrator 打开。对照原图检查分区颜色、边界、图例和比例尺。
+下载 ZIP 时在 GitHub 文件页面选择 **Download raw file**。解压并双击「PDF 图文修复」，也可以把待处理文件拖到图标上。首次使用前请确认下方的运行环境。
 
-应用使用下列路径中的本机 Python 环境，需要装有 pypdf 和 Pillow。压缩包没有附带 Python 解释器。应用仅作本地临时签名，未经 Apple 公证。如果 macOS 阻止打开或电脑上没有该环境，可使用下方的 Python 版本。
+### 恢复转曲文字
 
-```text
-~/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3
-```
+1. 选 **文字转曲**，选择要继续编辑的图稿。一次处理一份，先保存当前编辑进度。
+2. 如果有转曲前且能选中文字的同一张图，点 **选择参照 PDF**。只有整段轮廓与目标吻合时才会采用参照原文。其他对象仍会尝试本机字形匹配。
+3. 没有参照文件时点 **直接识别**。工具会通过 Illustrator 尝试本机字体，按字形和间距重建文字。处理期间请等待 Illustrator 完成操作。
+4. 打开与原件同目录的 `图稿名_editable` 文件夹。在 `review.txt` 查看匹配方式、位置、字体和待核对的文字。打开 `editable.ai`，按 **T** 点击文字继续编辑。`editable.pdf` 也保留了 Illustrator 编辑数据。
 
-## Python 版本
+重复处理时结果目录自动编号。没有匹配项时只生成报告。未能确定的轮廓保留原样，报告仅列出通过初筛的对象。校验失败时不交付未验证的图稿。建议逐项核对负号、数字、单位、上下标和字体，尤其是形状相同但编码不同的符号，如 `µ` 与 `μ`。无参照模式对这两个同形符号使用 `µ`。
 
-在仓库目录执行以下命令。示例使用 Python 3.12，安装依赖后可离线运行。
+### 修复分区图颜色
 
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python repair.py "figure.pdf" "other figure.pdf"
-```
+选 **图片变色**，选择在 PDF 阅读器里颜色正常的文件。工具将低位深 RGB 索引色图像按调色板展开成每通道 8 位的 RGB。不会将整页转换成位图。生成副本后请对照原图检查分区、边界、图例与比例尺。已有同名副本时自动编号，未检测到目标图像时不生成新文件。
 
-Windows 可将以上示例中的 `python3` 换成 `py`，将 `.venv/bin/python` 换成 `.venv\Scripts\python.exe`。
+## 运行环境
 
-## 处理范围
+文字模式需要 **macOS、桌面版 Adobe Illustrator 和本机字体**。已用 Illustrator 2024 (28.2) 验证。首次运行时，macOS 可能询问是否允许自动化控制 Illustrator。工具使用临时副本，调用 Illustrator 读取轮廓、保存和重开文件。请使用可信文件。
 
-- 支持页面与嵌套 Form XObject 中的 1、2、4 位 Indexed / DeviceRGB 图像。可处理未压缩图像及常见的 Flate 压缩和 PNG 预测器组合。
-- 文件按原路径另存。若已有 `figure_AI_RGB.pdf`，下一份会命名为 `figure_AI_RGB_2.pdf`。没有匹配图像时不生成文件。
-- 8 位索引色图像不在转换范围内。加密、表单、部分签名或带 Illustrator 私有编辑数据的 PDF 会被跳过。请勿用此工具处理需要保留数字签名的文档。
-- 遇到不支持的调色板、特殊掩模或解码参数时会停止处理该文件。批量处理时请逐个查看返回信息。
-- 写入副本前会检查页数、绘制指令、图像尺寸、软蒙版和转换后像素。不同软件的导入效果仍需在目标版本中核对。
-
-## 测试
+应用包含脚本，使用外部 Python。它优先读取 `~/.venvs/pdf-illustrator-rgb-fix/bin/python3`，其次尝试 Codex 本地运行环境的 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3`。若没有可用环境，下载仓库源码，在仓库目录执行以下安装步骤，建议使用 Python 3.12。
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v
+python3 -m venv ~/.venvs/pdf-illustrator-rgb-fix
+~/.venvs/pdf-illustrator-rgb-fix/bin/python3 -m pip install -r requirements.txt
 ```
 
-测试在临时目录创建合成 PDF，覆盖奇数宽度的 1、2、4 位图像、透明软蒙版、绘制指令、跳过 8 位图像、同名文件保护和异常输入。另有测试核对应用压缩包中的 Python 脚本与仓库源码是否一致。
+应用为本地临时签名，未经 Apple 公证。如果系统阻止启动，可在审阅源码后使用命令行版本。图片模式只依赖 Python、pypdf 和 Pillow，也适用于其他平台。
+
+## 命令行
+
+在仓库目录执行，文件名换成实际路径。通过 `--font` 可优先尝试指定字体，参数是字体的 PostScript 名称。
+
+```bash
+source ~/.venvs/pdf-illustrator-rgb-fix/bin/activate
+python repair.py "figure.pdf" "another.pdf"
+python text_repair.py "outlined.pdf"
+python text_repair.py "revised.ai" --reference "earlier.pdf" --font ArialMT
+```
+
+## 匹配与校验范围
+
+- **文字** 支持部分水平、单行、单一字体的实色复合路径或字形组。直接识别尝试英文、数字、常见标点和部分科研符号，至少需两个字符且含字母或数字。参照模式还可尝试原稿中能提取的其他文本。最多尝试 10 种字体和 800 个参照片段。缺失字体、变形、旋转、特殊字距、逐字拆散和复杂混排都可能无法匹配。
+- **校验** 比对轮廓锚点、曲线控制点、绕向与位置。重开 AI 和 PDF，核对新增文字的内容、字体、可编辑状态、重建后的轮廓及页面对象数量。图形相同不能保证字符语义完全一致。另存时 Illustrator 也会重新解释原稿中的其他对象，请对照原稿复核。
+- **图片** 处理页面与嵌套 Form 中 1、2、4 位 Indexed / DeviceRGB 图像。支持未压缩和常见 Flate / PNG 预测器。写入前校验页面绘制指令、图像尺寸、透明软蒙版和像素。8 位索引色保持原样。含 Illustrator 私有编辑数据的 PDF 请用最初导出的文件做图片修复。
+- 请先嵌入外链素材。加密、多画板、带表单或需要保留数字签名的文档不适合文字恢复。请保留原始可编辑文件。
+
+## 测试与打包
+
+```bash
+python -m unittest discover -s tests -v
+python macos/build.py
+```
+
+单元测试只使用合成数据，不需要 Illustrator。第二条命令需要 macOS，会重新编译启动器并更新仓库里的 ZIP。应用中的 Python 和 JSX 源码应与仓库一致。

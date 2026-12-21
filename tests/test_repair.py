@@ -110,8 +110,9 @@ class TestRepair(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with ZipFile(root / "macos/PDF-Illustrator-RGB-Fix.zip") as archive:
             self.assertIsNone(archive.testzip())
-            self.assertEqual(archive.read("PDF 分区图修复.app/Contents/Resources/repair.py"),
-                             (root / "repair.py").read_bytes())
+            for file in ("repair.py", "text_repair.py", "illustrator.jsx"):
+                self.assertEqual(archive.read("PDF 图文修复.app/Contents/Resources/" + file),
+                                 (root / file).read_bytes())
 
 
 if __name__ == "__main__":

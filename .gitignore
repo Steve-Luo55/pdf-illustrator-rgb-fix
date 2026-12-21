@@ -8,3 +8,6 @@ __pycache__/
 *.app/
 *.log
 .env
+*_editable/
+*_editable_*/
+review.txt
