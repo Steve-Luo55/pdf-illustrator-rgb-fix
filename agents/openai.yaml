@@ -1,0 +1,4 @@
+interface:
+  display_name: "Illustrator 图文修复"
+  short_description: "检查并修复 PDF 分区图变色与 Illustrator 文字转曲，保留原件"
+  default_prompt: "使用 $pdf-illustrator-rgb-fix 检查这份图稿，修复 Illustrator 打开的变色和转曲文字，返回可编辑副本和需要核对的项目。"

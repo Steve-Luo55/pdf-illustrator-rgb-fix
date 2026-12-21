@@ -47,7 +47,8 @@ def is_target(obj):
 def png_chunk(name, data):
     return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
-def expand(obj):
+def palette_parameters(obj):
+    """Reject unsupported palette encodings before proposing a conversion."""
     cs = obj["/ColorSpace"]
     w, h, bits = obj["/Width"], obj["/Height"], obj["/BitsPerComponent"]
     require(w > 0 and h > 0 and w * h <= 89_000_000, "图像尺寸异常或超出本工具的处理范围")
@@ -65,23 +66,28 @@ def expand(obj):
     parms = obj["/DecodeParms"] if "/DecodeParms" in obj else {}
     require(isinstance(parms, dict), "无法解析图像参数")
     predictor = parms.get("/Predictor", 1)
-    if predictor in range(10, 16) and obj.get("/Filter") == "/FlateDecode":
-        # Decode packed PNG scanlines with libpng/Pillow, avoiding a wrong
-        # filter stride in some PDF readers for sub-byte indexed pixels.
+    if predictor != 1:
+        require(predictor in range(10, 16) and obj.get("/Filter") == "/FlateDecode",
+                "不支持该 PDF 的预测器参数")
         require(parms.get("/Columns", 1) == w and parms.get("/Colors", 1) == 1
                 and parms.get("/BitsPerComponent", 8) == bits, "图像行参数异常")
+    return w, h, bits, lut, highest, predictor
+
+def expand(obj):
+    w, h, bits, lut, highest, predictor = palette_parameters(obj)
+    if predictor != 1:
+        # Decode packed PNG scanlines with libpng/Pillow, avoiding a wrong
+        # filter stride in some PDF readers for sub-byte indexed pixels.
         header = struct.pack(">IIBBBBB", w, h, bits, 3, 0, 0, 0)
         buf = (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) + png_chunk(b"PLTE", lut)
                + png_chunk(b"IDAT", obj._data) + png_chunk(b"IEND", b""))
         indexed = Image.open(io.BytesIO(buf))
         indexed.load()
-    elif predictor == 1:
+    else:
         raw = obj.get_data()
         require(len(raw) == h * ((w*bits+7)//8), "图像行长度异常")
         indexed = Image.frombytes("P", (w,h), raw, "raw", "P;" + str(bits))
         indexed.putpalette(lut)
-    else:
-        raise ValueError("不支持该 PDF 的预测器参数")
     require(indexed.mode == "P" and indexed.getextrema()[1] <= highest, "存在调色板范围外的像素")
     return indexed.convert("RGB").tobytes()
 
@@ -122,7 +128,8 @@ def save_copy(path, blob):
         return target
     raise ValueError("同名副本过多")
 
-def process(path):
+def convert(path, output_dir=None):
+    """Return (new file, image count) only after round-trip validation."""
     require(path.suffix.lower() == ".pdf" and path.is_file(), "请选取原始 PDF 文件")
     src = PdfReader(path)
     require(not src.is_encrypted, "加密文件未处理")
@@ -131,7 +138,7 @@ def process(path):
     require(not any("/PieceInfo" in page and "/Illustrator" in page["/PieceInfo"] for page in src.pages),
             "含 Illustrator 私有编辑数据，请选取最初导出的 PDF")
     if not any(is_target(o) for o in images(src.pages)):
-        return "未发现 1、2 或 4 位索引色图像，未生成副本"
+        return None, 0
     writer = PdfWriter(clone_from=src)
     writer.pdf_header = src.pdf_header
     count = 0
@@ -153,7 +160,15 @@ def process(path):
     writer.write(blob)
     blob.seek(0)
     check(src, blob)
-    target = save_copy(path, blob)
+    if output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        path = output_dir / path.name
+    return save_copy(path, blob), count
+
+def process(path):
+    target, count = convert(path)
+    if target is None:
+        return "未发现 1、2 或 4 位索引色图像，未生成副本"
     return f"已转换 {count} 张图像，生成 {target.name}"
 
 def main(args):

@@ -2,7 +2,7 @@
 
 为需要在 Adobe Illustrator 中继续编辑的科研图制作副本。图稿在本机处理，原件保留。
 
-[下载 macOS 应用压缩包](macos/PDF-Illustrator-RGB-Fix.zip) · [文字恢复源码](text_repair.py) · [图片修复源码](repair.py)
+[下载 macOS 应用压缩包](macos/PDF-Illustrator-RGB-Fix.zip) · [Agent 调用指南](AGENTS.md) · [Agent Skill](SKILL.md) · [文字恢复源码](text_repair.py) · [图片修复源码](repair.py)
 
 | 遇到的情况 | 选择 | 输入 | 输出 |
 | --- | --- | --- | --- |
@@ -10,6 +10,21 @@
 | 字母被选中后出现路径锚点，文字工具无法插入光标 | 文字转曲 | 单页 PDF 或兼容 PDF 的单画板 AI | 独立目录里的 AI、PDF 和核对报告 |
 
 **若两种问题同时出现，先修复图片，再用 RGB 副本恢复文字。** 如果图片已经以错误颜色保存，请从颜色正常的版本开始。已锁定的实时文字请先解锁。扫描件、照片里的文字需另做 OCR。
+
+## 让 AI Agent 直接使用
+
+下载仓库源码后，进入仓库目录。已具备下方 Python 运行环境时，执行以下命令即可给 Codex 安装技能，也可以跳过安装直接使用命令行。
+
+```bash
+python3 install_skill.py
+./pdf-illustrator doctor
+./pdf-illustrator inspect "figure.pdf"
+./pdf-illustrator repair --mode auto --output-dir "fixed" "figure.pdf"
+```
+
+在新的 Codex 会话中可以直接说「用 $pdf-illustrator-rgb-fix 修复这份图，保留原件，把可编辑副本和需核对的内容给我」。工具返回 JSON，调用时无需点击 Mac 应用的菜单。第一次控制 Illustrator 时，系统仍可能请求自动化权限。
+
+支持 MCP 的客户端可按 [本地 stdio 配置](AGENTS.md#本地-mcp) 接入。CLI 和技能不依赖 MCP。
 
 ## macOS 快速上手
 

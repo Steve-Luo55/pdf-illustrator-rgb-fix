@@ -1,0 +1,14 @@
+#!/bin/sh
+# Resolve relative to this launcher, independent of the caller's working directory.
+set -eu
+base=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+for py in "${PDF_REPAIR_PYTHON:-}" "$base/.venv/bin/python3" \
+          "${HOME:-}/.venvs/pdf-illustrator-rgb-fix/bin/python3" \
+          "${HOME:-}/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3" \
+          "$(command -v python3 || true)"; do
+    if [ -n "$py" ] && [ -x "$py" ]; then
+        exec "$py" -I -B "$base/agent.py" "$@"
+    fi
+done
+printf '%s\n' '{"schema_version":1,"ok":false,"error":{"code":"python_missing","message":"Install Python 3.10+ or set PDF_REPAIR_PYTHON."}}'
+exit 1

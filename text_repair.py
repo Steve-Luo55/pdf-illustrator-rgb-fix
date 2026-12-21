@@ -193,7 +193,7 @@ def prepare(target, reference=None, fonts=()):
                 refs=refs[:800], truncated=len(names)>10 or len(refs)>800)
 
 
-def plan(lines, cfg):
+def plan(lines, cfg, *, decisions=None):
     glyphs, refs, items, jobs, notes = defaultdict(dict), defaultdict(list), {}, [], []
     if cfg.get("truncated"):
         notes.append("仅尝试前 10 种字体及前 800 个参照片段。")
@@ -213,18 +213,23 @@ def plan(lines, cfg):
         at = f"{key}  左 {float(x):.1f} pt，上 {float(y):.1f} pt"
         candidates = {(ref['text'], ref['size'], ref['font']) for ref, model in refs[signature(actual)]
                       if align(actual, model, False)}
+        from_reference = bool(candidates)
         source = "参照原文"
         if not candidates:
             source = "字形匹配"
             candidates = {(text, size, font) for font, bank in glyphs.items()
                           for text, size in recognize(actual, bank)}
         if len(candidates) != 1:
+            if decisions is not None:
+                decisions[key] = "ambiguous" if candidates else "unmatched"
             notes.append(f"保留轮廓  {at}  " + ("存在多种读法" if candidates else "未完整匹配"))
             continue
         text, size, font = candidates.pop()
+        if decisions is not None:
+            decisions[key] = "reference" if from_reference else "glyph"
         jobs.append(dict(key=key, text=text, size=size, font=font))
         notes.append(f"{source}  {at}  {font} {size:.3f} pt  {text}")
-        if source == "字形匹配" and "µ" in text:
+        if not from_reference and "µ" in text:
             notes.append("    请核对单位。µ 和 μ 可能同形，此处采用微符号 µ。")
     return jobs, notes, items
 
@@ -257,7 +262,7 @@ def verify(rows, scan, jobs, items):
                     f"轮廓复核失败 {tag} {key}，未交付未经验证的结果")
 
 
-def save_results(target, folder, jobs, notes):
+def write_results(target, folder, jobs, notes):
     summary = f"已恢复 {len(jobs)} 处文字。" if jobs else "没有可完整匹配的轮廓，已保留原件。"
     report = [summary, "坐标从画板左上角起算。仅列出通过初筛的候选对象。",
               "请核对负号、单位、上下标、字间距和字体。", "", *notes]
@@ -275,10 +280,16 @@ def save_results(target, folder, jobs, notes):
     for f in files:
         with (dest/f).open("xb") as out, (folder/f).open("rb") as src:
             shutil.copyfileobj(src, out)
+    return summary, dest
+
+
+def save_results(target, folder, jobs, notes):
+    summary, dest = write_results(target, folder, jobs, notes)
     return summary+"\n"+str(dest)
 
 
-def restore(target, reference=None, fonts=()):
+def restore_details(target, reference=None, fonts=(), *, preview=False, output_dir=None):
+    """Use the same inspection and verification for GUI and automated clients."""
     require(sys.platform=="darwin", "文字恢复需在装有 Illustrator 的 macOS 上运行")
     target = target.absolute()
     cfg = prepare(target, reference, fonts)
@@ -286,11 +297,32 @@ def restore(target, reference=None, fonts=()):
         folder = Path(tmp)
         shutil.copyfile(target, folder/cfg["input"])
         scan = illustrator(folder, cfg)
-        jobs, notes, items = plan(scan, cfg)
+        decisions = {}
+        jobs, notes, items = plan(scan, cfg, decisions=decisions)
+        details = dict(
+            candidates=len(items), matched=len(jobs), restored=0,
+            matches={kind: list(decisions.values()).count(kind)
+                     for kind in ("reference", "glyph", "ambiguous", "unmatched")},
+            missing_fonts=[r[1] for r in scan if r[0] == "Missing"],
+            truncated=cfg["truncated"],
+            check_micro_sign=any(decisions[j["key"]] == "glyph" and "µ" in j["text"] for j in jobs),
+        )
+        if preview:
+            return details, None, None
         if jobs:
             rows = illustrator(folder, dict(input=cfg["input"], jobs=jobs, marker="Text-"+uuid.uuid4().hex[:8]+"-"))
             verify(rows, scan, jobs, items)
-        return save_results(target, folder, jobs, notes)
+            details["restored"] = len(jobs)
+        if output_dir is not None:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            target = output_dir / target.name
+        summary, dest = write_results(target, folder, jobs, notes)
+        return details, summary, dest
+
+
+def restore(target, reference=None, fonts=()):
+    _, summary, dest = restore_details(target, reference, fonts)
+    return summary+"\n"+str(dest)
 
 
 def main():
